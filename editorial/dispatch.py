@@ -27,3 +27,16 @@ def send_cue(peer, request):
 
 def read_cue_delivery(peer, cue_id):
     return observe_delivery(peer, 'GET', target_path('/cue-delivery', cue_id=cue_id))
+
+
+def post_recovery_correction(peer, request):
+    """Forward a correction verdict request to the playout ledger.
+
+    Returns the (code, value) pair, or None when the transport itself failed
+    and the peer outcome is unknown (the caller must persist pending and retry
+    with the same parameters).
+    """
+    try:
+        return request_json(peer, 'POST', '/recovery-correction', request)
+    except TransportUnavailable:
+        return None

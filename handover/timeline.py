@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from handover.checks import effective_recovery_id
+
 
 @dataclass(frozen=True)
 class TimelineRow:
@@ -12,12 +14,13 @@ class TimelineRow:
         return {'block': self.block, 'source': self.source, 'effect': self.effect, 'recovery': self.recovery}
 
 
-def build_timeline(edition, effects, recoveries):
+def build_timeline(edition, effects, recoveries, attribution=None):
     by_id = {order['recovery_id']: order for order in recoveries}
     rows = []
     for effect in effects:
         source = edition.blocks[effect['block'] - 1]
-        order = by_id.get(effect['recovery_id'])
+        effective_id = effective_recovery_id(effect, attribution or {})
+        order = by_id.get(effective_id)
         recovery = None if order is None else {
             'recovery_id': order['recovery_id'], 'cutoff': order['cutoff'], 'cutoff_block': order['cutoff_block'],
         }

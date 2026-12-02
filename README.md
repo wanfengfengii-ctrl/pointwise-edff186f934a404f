@@ -53,6 +53,14 @@ POST 接受 JSON 对象，GET 使用表中的同名查询参数。标识和稿�
 
 两端之间使用返听端 `POST /cue-delivery` 和 `GET /cue-delivery?cue_id=…` 办理或核回原稿，并使用 `GET /evidence?session_id=…` 读取一份一致的场记证据。制作员使用制作端的补句入口。实略过、可播稿、推进结果和回收证据在返听端提交，制作端另行保存补句首执和固定场记。返听断开制作端后仍可输出已掌握的节目与稿件，并履行可确定的回收。
 
+### 静音实略的回收归属更正
+
+开场 `POST /session` 可带可选布尔 `credit_correction`（默认 `false`），仅新开会话生效，原会话号重投须与原开场一致，否则 409。启用场次每会话最多成功改归一次。制作端 `POST /recovery-correction` 接收 `correction_id`、`session_id`、`request_id`（已成立静音实略的原推进号）、`recovery_id`（同场目标单）：原单须已结清、目标单须已受理且仍欠量、实略块须早于目标截止，且改归后所有欠量仍能按原量与截止排开；任一条件不满足或无解返回 409，未知引用 404，字段无效 400，裁决未明返回 202 `pending` 并可原参续办。`GET /recovery-correction?correction_id=…` 只读制作端已知裁决（办成返原结果、待核 202、未知 404），不续办、不走带。
+
+返听端内部以 `POST /recovery-correction` 原子办理并幂等复领同一更正号；更正只写入归属账（`credit_corrections`），不改写 `/advance` 首执、`/effects` 实录、游标与剩余延时。`/recover` 的 `actual`/状态、补句准入、推进选块与 `/evidence` 核账一律按有效归属计算。已签场记的 `recoveries` 一旦引用两张涉单中任一单，更正退回 409；更正先成立时，早于更正取得的旧证据在场记签发处返回 202，须原参重试取新证据。新场记的 `timeline[].effect` 保持原实效（含原归属），`timeline[].recovery` 指向有效归属单，`recoveries` 按有效归属核账，并在用到更正依据时顶层列 `correction_id`。未启用场次与已签旧场记完全沿用原路径。
+
+`python3 -B credit_rehearsal.py baseline` 展示未开启改归的原 A/A/B 结果；`feature` 运行 `correction_first`、`sign_first`、`deadline_rejects`、`disconnected`；`overlap` 用 `--method/--path` 选择要暂扣的取证响应（默认暂扣 `GET /evidence`）；`peer-loss` 用相同参数选定一次已实际执行但回包被扣的双端请求（本工程返听更正办理腿为 `POST /recovery-correction`）。
+
 ## 回归覆盖
 
-`tests/test_preparation.py` 验证原带保留、会话钉版及坏标记拒绝。`tests/test_playout.py` 验证普通播出、推进重投、截止和静音不足，以及多个截止的供给争用。`tests/test_cue_delivery.py` 验证唯一候选保护、两种补句与略过先后、扣掉投递或首答再重开、原号与部分回收。`tests/test_handover.py` 验证过早签发、相关回收未结清和换版后的原样复领。扣请求和扣回包由测试内环回转发器执行，业务请求仍访问各自的真实 SQLite 服务。推进顺序由请求明确指定，可复演而无需墙钟或随机种子。
+`tests/test_preparation.py` 验证原带保留、会话钉版及坏标记拒绝。`tests/test_playout.py` 验证普通播出、推进重投、截止和静音不足，以及多个截止的供给争用。`tests/test_cue_delivery.py` 验证唯一候选保护、两种补句与略过先后、扣掉投递或首答再重开、原号与部分回收。`tests/test_handover.py` 验证过早签发、相关回收未结清和换版后的原样复领。`tests/test_correction.py` 验证开场开关与改参冲突、更正后的有效核账与新场记、签场记锁定、截止无解拒绝、断联待核续办、回包丢失复领和普通会话原行为。扣请求和扣回包由测试内环回转发器执行，业务请求仍访问各自的真实 SQLite 服务。推进顺序由请求明确指定，可复演而无需墙钟或随机种子。

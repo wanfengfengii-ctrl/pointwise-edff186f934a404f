@@ -1,6 +1,7 @@
 from dataclasses import asdict
 
 from monitor.admission import admit_recovery
+from monitor.correction import apply_correction, initialize_corrections, list_correction_wire, correction_attribution
 from monitor.recovery import initialize_recoveries, list_orders, lookup_recovery, recovery_view
 from monitor.sessions import (
     check_session_replay, get_session, initialize_sessions, open_session, parse_session, require_session,
@@ -28,6 +29,7 @@ def initialize_playout(path):
         initialize_advance_requests(db)
         initialize_drafts(db)
         initialize_cue_deliveries(db)
+        initialize_corrections(db)
 
 
 def session_view(db, session, effects):
@@ -40,12 +42,14 @@ def read_session_evidence(db, session_id):
     session = require_session(db, session_id)
     snapshot = get_snapshot(db, session_id)
     effects = list_effects(db, session_id)
+    attribution = correction_attribution(db, session_id)
     return {
         'session': session_view(db, session, effects),
         'edition': snapshot.edition.to_wire(),
         'next_block': get_position(db, session_id).next_block,
         'effects': [effect.to_wire() for effect in effects],
-        'recoveries': [recovery_view(order, effects) for order in list_orders(db, session_id)],
+        'recoveries': [recovery_view(order, effects, attribution) for order in list_orders(db, session_id)],
+        'corrections': list_correction_wire(db, session_id),
     }
 
 
@@ -81,6 +85,8 @@ class PlayoutHandler(JsonHandler):
                     return advance(db, parse_advance(body))
                 if path == '/cue-delivery':
                     return accept_cue_for_playout(db, body)
+                if path == '/recovery-correction':
+                    return apply_correction(db, body)
         if method == 'GET':
             with transaction(self.server.db) as db:
                 return self.read_path(db, path, query)

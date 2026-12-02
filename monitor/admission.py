@@ -32,11 +32,11 @@ def make_plan(orders, candidates):
     return plan
 
 
-def active_commitments(orders, effects):
+def active_commitments(orders, effects, attribution=None):
     active = []
     for order in orders:
         if order.rejection is None:
-            remaining = order.quantity - count_recovered_blocks(order, effects)
+            remaining = order.quantity - count_recovered_blocks(order, effects, attribution)
             if remaining > 0:
                 active.append((order.recovery_id, order.cutoff_block, remaining))
     return active
@@ -45,7 +45,9 @@ def active_commitments(orders, effects):
 def plan_inputs(db, snapshot, start, *, exclude=()):
     orders = list_orders(db, snapshot.session_id)
     effects = list_effects(db, snapshot.session_id)
-    active = active_commitments(orders, effects)
+    from monitor.correction import correction_attribution
+    attribution = correction_attribution(db, snapshot.session_id)
+    active = active_commitments(orders, effects, attribution)
     cutoff = max((row[1] for row in active), default=start)
     return active, eligible_recovery_blocks(db, snapshot, start, cutoff, exclude)
 
@@ -97,7 +99,9 @@ def admit_recovery(db, value, next_block):
         if committed + quantity > session.initial_delay:
             order = replace(order, rejection='insufficient_delay')
         else:
-            active = active_commitments(orders, list_effects(db, sid)) + [(rid, cutoff, quantity)]
+            from monitor.correction import correction_attribution
+            attribution = correction_attribution(db, sid)
+            active = active_commitments(orders, list_effects(db, sid), attribution) + [(rid, cutoff, quantity)]
             candidates = eligible_recovery_blocks(db, snapshot, next_block, max(row[1] for row in active))
             plan = make_plan(active, candidates)
             if plan is None:

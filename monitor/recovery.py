@@ -48,17 +48,24 @@ def record_recovery_order(db, order):
     ))
 
 
-def count_recovered_blocks(order, effects):
+def effective_recovery_id(effect, attribution):
+    if attribution:
+        return attribution.get(effect.request_id, effect.recovery_id)
+    return effect.recovery_id
+
+
+def count_recovered_blocks(order, effects, attribution=None):
     if order.rejection is not None:
         return 0
     return len({effect.block for effect in effects if (
         effect.session_id == order.session_id and effect.kind == 'skipped'
-        and effect.recovery_id == order.recovery_id and is_before_cutoff(effect.block, order.cutoff_block)
+        and effective_recovery_id(effect, attribution) == order.recovery_id
+        and is_before_cutoff(effect.block, order.cutoff_block)
     )})
 
 
-def recovery_view(order, effects):
-    actual = count_recovered_blocks(order, effects)
+def recovery_view(order, effects, attribution=None):
+    actual = count_recovered_blocks(order, effects, attribution)
     if order.rejection is not None:
         status = 'rejected'
     elif actual == order.quantity:
@@ -81,4 +88,5 @@ def lookup_recovery(db, session_id, recovery_id):
     order = get_order(db, recovery_id)
     if order is None or order.session_id != session_id:
         raise BusinessError('recovery_unknown', 404)
-    return recovery_view(order, list_effects(db, session_id))
+    from monitor.correction import correction_attribution
+    return recovery_view(order, list_effects(db, session_id), correction_attribution(db, session_id))

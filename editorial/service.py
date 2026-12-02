@@ -1,3 +1,6 @@
+from editorial.corrections import (
+    correction_freshness_gate, initialize_corrections, read_correction_verdict, submit_correction,
+)
 from editorial.cues import resume_cue, submit_cue
 from editorial.receipts import initialize_cue_receipts, read_cue_receipt
 from handover.issue import initialize_reports, issue_handover
@@ -14,6 +17,7 @@ def initialize_desk(path):
         initialize_editions(db)
         initialize_cue_receipts(db)
         initialize_reports(db)
+        initialize_corrections(db)
 
 
 class DeskHandler(JsonHandler):
@@ -38,7 +42,12 @@ class DeskHandler(JsonHandler):
                 fields(body, ('cue_id',))
                 return resume_cue(db_path, self.server.peer, text(body['cue_id'], 'invalid_cue_id'))
             if path == '/handover':
-                return issue_handover(db_path, body, self.fetch_evidence)
+                return issue_handover(
+                    db_path, body, self.fetch_evidence,
+                    freshness_gate=lambda sid, evidence: correction_freshness_gate(db_path, sid, evidence),
+                )
+            if path == '/recovery-correction':
+                return submit_correction(db_path, self.server.peer, self.fetch_evidence, body)
         if method == 'GET':
             with transaction(db_path) as db:
                 if path == '/edition':
@@ -53,6 +62,9 @@ class DeskHandler(JsonHandler):
                 if path == '/handover':
                     fields(query, ('report_id',))
                     return readback_report(db, text(query['report_id'], 'invalid_report_id'))
+                if path == '/recovery-correction':
+                    fields(query, ('correction_id',))
+                    return read_correction_verdict(db, text(query['correction_id'], 'invalid_correction_id'))
         raise BusinessError('route_unknown', 404)
 
 

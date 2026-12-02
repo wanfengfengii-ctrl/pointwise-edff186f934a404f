@@ -15,15 +15,38 @@ def validate_segment_coverage(edition, evidence, marker):
     return end, effects
 
 
+def correction_attribution(evidence):
+    """Map original advance request ids to their effective recovery ids and correction ids."""
+    by_request = {}
+    correction_by_request = {}
+    for correction in evidence.get('corrections') or []:
+        request_id = correction.get('request_id')
+        effective_id = correction.get('effective_recovery_id')
+        if isinstance(request_id, str) and isinstance(effective_id, str):
+            by_request[request_id] = effective_id
+            correction_by_request[request_id] = correction.get('correction_id')
+    return by_request, correction_by_request
+
+
+def effective_recovery_id(effect, attribution):
+    return attribution.get(effect['request_id'], effect['recovery_id'])
+
+
 def validate_recovery_settlement(evidence, end, segment_effects):
+    attribution, _ = correction_attribution(evidence)
     orders = {order['recovery_id']: order for order in evidence['recoveries'] if order['status'] != 'rejected'}
     related = {key for key, order in orders.items() if order['cutoff_block'] <= end}
-    related.update(effect['recovery_id'] for effect in segment_effects if effect['kind'] == 'skipped')
+    related.update(
+        effective_recovery_id(effect, attribution)
+        for effect in segment_effects if effect['kind'] == 'skipped'
+    )
     counts = Counter()
     for effect in evidence['effects']:
-        if effect['kind'] != 'skipped' or effect['recovery_id'] not in related:
+        if effect['kind'] != 'skipped':
             continue
-        key = effect['recovery_id']
+        key = effective_recovery_id(effect, attribution)
+        if key not in related:
+            continue
         order = orders.get(key)
         if order is None or effect['reason'] != 'delay_recovery' or effect['block'] >= order['cutoff_block']:
             raise BusinessError('recovery_evidence_invalid')
