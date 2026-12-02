@@ -1,0 +1,14 @@
+{
+  "edition_id": "evening-v2",
+  "programme_id": "evening",
+  "block_ms": 1000,
+  "blocks": [
+    {"block": 1, "duration_ms": 1000, "content": "新一期社区晚间资讯", "source_id": "v2-opening"},
+    {"block": 2, "duration_ms": 1000, "content": "欢迎收听街坊专访", "source_id": "v2-interview"},
+    {"block": 3, "duration_ms": 1000, "content": "周日开放阅览室", "source_id": "v2-library"},
+    {"block": 4, "duration_ms": 1000, "content": "", "source_id": "v2-pause"},
+    {"block": 5, "duration_ms": 1000, "content": "请收听下段资讯", "source_id": "v2-close"}
+  ],
+  "markers": [{"name": "end", "block": 5}],
+  "silence": [4]
+}
